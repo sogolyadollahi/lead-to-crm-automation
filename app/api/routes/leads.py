@@ -37,9 +37,9 @@ def create_lead(payload: LeadCreate, db: DbSession) -> Lead:
 @router.get("", response_model=list[LeadRead])
 def list_leads(
     db: DbSession,
-    lead_status: LeadStatus | None = Query(default=None, alias="status"),
-    offset: int = Query(default=0, ge=0),
-    limit: int = Query(default=20, ge=1, le=100),
+    lead_status: Annotated[LeadStatus | None, Query(alias="status")] = None,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> list[Lead]:
     statement = select(Lead).order_by(Lead.created_at.desc(), Lead.id.desc())
     if lead_status is not None:
