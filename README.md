@@ -1,42 +1,36 @@
 # Lead-to-CRM Automation
 
-A backend service for capturing, validating, and managing sales leads through a versioned REST API. The project is built with **Python 3.12, FastAPI, SQLAlchemy 2, PostgreSQL, and Alembic**.
+A backend service for capturing, validating, and managing sales leads through a versioned REST API. Built with **Python 3.12, FastAPI, SQLAlchemy 2, PostgreSQL, Alembic, Argon2, and JWT**.
 
 ## Features
 
-- Create, retrieve, update, and delete leads through REST endpoints.
-- Validate email addresses, lead status, field lengths, and contact information.
-- Require at least one contact method (email or phone).
-- Prevent duplicate non-null email addresses and return a clear HTTP 409 response.
-- Filter leads by lifecycle status and paginate list responses.
-- Persist data with SQLAlchemy and manage schema changes with Alembic.
-- Run the API and PostgreSQL locally with Docker Compose.
-- Exercise API behavior with isolated SQLite-backed integration tests.
+- User registration and login with Argon2 password hashing.
+- Signed JWT access tokens with configurable expiration.
+- Protected lead endpoints using OAuth2 bearer authentication.
+- Owner-scoped lead access: users can only list, retrieve, update, and delete their own leads.
+- Lead CRUD, validated input, duplicate-email handling, status filtering, and pagination.
+- PostgreSQL persistence, Alembic migrations, Docker Compose, and SQLite-backed API tests.
+- GitHub Actions CI for linting and tests.
 
 ## Architecture
 
 ```text
 app/
-├── api/routes/
-│   ├── health.py       # Liveness endpoint
-│   └── leads.py        # Lead CRUD endpoints
-├── core/config.py      # Environment-based settings
-├── db/
-│   ├── base.py         # SQLAlchemy declarative base
-│   └── session.py      # Engine and request-scoped sessions
-├── models/lead.py      # Lead ORM model
-├── schemas/lead.py     # Request and response validation
-└── main.py             # FastAPI application
-alembic/                # Database migrations
-tests/                  # Unit and API integration tests
+├── api/
+│   ├── deps.py             # Current-user authentication dependency
+│   └── routes/
+│       ├── auth.py         # Registration, login, current profile
+│       ├── health.py       # Liveness endpoint
+│       └── leads.py        # Owner-scoped lead CRUD
+├── core/
+│   ├── config.py           # Environment settings and secret validation
+│   └── security.py         # Argon2 hashing and JWT operations
+├── db/                     # SQLAlchemy base and sessions
+├── models/                 # User and Lead ORM models
+└── schemas/                # Request and response validation
+alembic/                    # Versioned database migrations
+tests/                      # API and security integration tests
 ```
-
-The API follows a layered structure: HTTP routing, Pydantic validation, SQLAlchemy persistence, and database migrations are kept separate.
-
-## Requirements
-
-- Python 3.12+
-- Docker Desktop (for containerized execution)
 
 ## Run locally (PowerShell)
 
@@ -48,59 +42,63 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Start PostgreSQL:
+Set a unique secret in `.env` before deployment. For production, set `APP_ENV=production` and provide a random `SECRET_KEY` of at least 32 characters.
+
+Start PostgreSQL, apply migrations, and run the API:
 
 ```powershell
 docker compose up -d db
+alembic upgrade head
+uvicorn app.main:app --reload
 ```
 
-Apply database migrations:
+- Swagger UI: http://127.0.0.1:8000/docs
+- Liveness: http://127.0.0.1:8000/health
+
+## Authentication API
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/auth/register` | Create an account |
+| POST | `/api/v1/auth/login` | Exchange email/password form data for a JWT |
+| GET | `/api/v1/auth/me` | Return the authenticated user's profile |
+
+Login accepts OAuth2 form fields: `username` (email) and `password`. Use the returned `access_token` as a bearer token.
+
+Example registration:
+
+```json
+{
+  "email": "ada@example.com",
+  "password": "a-strong-password"
+}
+```
+
+## Lead API
+
+All lead endpoints require `Authorization: Bearer <access_token>`.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/leads` | Create a lead owned by the authenticated user |
+| GET | `/api/v1/leads` | List the current user's leads; supports `status`, `offset`, and `limit` |
+| GET | `/api/v1/leads/{lead_id}` | Retrieve an owned lead |
+| PATCH | `/api/v1/leads/{lead_id}` | Update an owned lead |
+| DELETE | `/api/v1/leads/{lead_id}` | Delete an owned lead |
+
+A lead must include an email address or phone number. Email addresses are unique when provided. Invalid payloads return HTTP 422, duplicate values return HTTP 409, missing or non-owned records return HTTP 404, and missing/invalid authentication returns HTTP 401.
+
+## Database migrations
 
 ```powershell
 alembic upgrade head
 ```
 
-Start the API:
-
-```powershell
-uvicorn app.main:app --reload
-```
-
-Open:
-- Swagger UI: http://127.0.0.1:8000/docs
-- Liveness: http://127.0.0.1:8000/health
-
-## API
-
-Base path: `/api/v1`
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| POST | `/leads` | Create a lead |
-| GET | `/leads` | List leads; supports `status`, `offset`, and `limit` |
-| GET | `/leads/{lead_id}` | Retrieve one lead |
-| PATCH | `/leads/{lead_id}` | Partially update a lead |
-| DELETE | `/leads/{lead_id}` | Delete a lead |
-
-Example request:
-
-```http
-POST /api/v1/leads
-Content-Type: application/json
-
-{
-  "full_name": "Ada Lovelace",
-  "email": "ada@example.com",
-  "company": "Analytical Engines",
-  "source": "website"
-}
-```
-
-A lead must include an email address or phone number. Email addresses are unique when provided. Invalid payloads return HTTP 422; duplicate email addresses return HTTP 409; missing records return HTTP 404.
+Migration `0002_add_users` creates the users table and adds an optional owner foreign key to existing leads. The owner column remains nullable to preserve pre-authentication records; all leads created through the authenticated API are assigned to the current user.
 
 ## Tests and quality checks
 
-The API integration tests use an isolated in-memory SQLite database; they do not require a running PostgreSQL instance.
+Tests use an isolated in-memory SQLite database and do not require PostgreSQL:
 
 ```powershell
 pytest -v
@@ -113,26 +111,10 @@ GitHub Actions runs the same lint and test commands on pushes and pull requests.
 
 ```powershell
 docker compose up --build -d
+docker compose exec api alembic upgrade head
 docker compose ps
 docker compose logs api
-```
-
-Apply migrations inside the API container:
-
-```powershell
-docker compose exec api alembic upgrade head
-```
-
-Stop containers while preserving the database volume:
-
-```powershell
 docker compose down
 ```
 
-## Current scope and next steps
-
-Implemented: lead CRUD, request validation, duplicate-email handling, status filtering, pagination, SQLAlchemy persistence, Alembic migration, Docker Compose, and API tests.
-
-Planned: authentication and authorization, structured logging, asynchronous CRM synchronization, retry and idempotency handling, webhook delivery, lead scoring, and operational observability.
-
-This repository is an actively developed portfolio project. Planned capabilities are intentionally listed separately from implemented functionality.
+This is an actively developed portfolio project. External CRM synchronization, webhook delivery, retry/idempotency handling, lead scoring, and operational observability remain planned work.
