@@ -104,8 +104,10 @@ The API integration tests use an isolated in-memory SQLite database; they do not
 
 ```powershell
 pytest -v
-ruff check .
+ruff check . --select E4,E7,E9,F
 ```
+
+GitHub Actions runs the same lint and test commands on pushes and pull requests.
 
 ## Docker
 
