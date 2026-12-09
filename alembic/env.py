@@ -4,7 +4,7 @@ from alembic import context
 
 from app.db.base import Base
 from app.db.session import engine
-from app.models import Lead  # noqa: F401
+from app.models import Lead, User  # noqa: F401
 
 
 config = context.config

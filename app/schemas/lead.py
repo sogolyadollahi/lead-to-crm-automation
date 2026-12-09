@@ -22,7 +22,7 @@ class LeadCreate(BaseModel):
     company: str | None = Field(default=None, max_length=150)
     source: str | None = Field(default=None, max_length=100)
     status: LeadStatus = "new"
-    notes: str | None = None
+    notes: str | None = Field(default=None, max_length=5000)
 
     @model_validator(mode="after")
     def validate_contact_information(self):
@@ -30,6 +30,28 @@ class LeadCreate(BaseModel):
             raise ValueError(
                 "At least one contact method (email or phone) is required."
             )
+        return self
+
+
+class LeadUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
+    email: EmailStr | None = None
+    phone: str | None = Field(default=None, max_length=30)
+    company: str | None = Field(default=None, max_length=150)
+    source: str | None = Field(default=None, max_length=100)
+    status: LeadStatus | None = None
+    notes: str | None = Field(default=None, max_length=5000)
+
+    @model_validator(mode="after")
+    def validate_update_payload(self):
+        if not self.model_fields_set:
+            raise ValueError("At least one field must be provided.")
+        if "full_name" in self.model_fields_set and self.full_name is None:
+            raise ValueError("full_name cannot be null.")
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null.")
         return self
 
 
