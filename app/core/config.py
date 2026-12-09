@@ -6,7 +6,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     APP_NAME: str = "Lead-to-CRM Automation"
-    APP_VERSION: str = "1.1.0"
+    APP_VERSION: str = "1.0.0"
     APP_ENV: str = "development"
 
     DATABASE_URL: str = (
