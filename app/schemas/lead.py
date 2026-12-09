@@ -45,9 +45,13 @@ class LeadUpdate(BaseModel):
     notes: str | None = Field(default=None, max_length=5000)
 
     @model_validator(mode="after")
-    def validate_non_empty_update(self):
+    def validate_update_payload(self):
         if not self.model_fields_set:
             raise ValueError("At least one field must be provided.")
+        if "full_name" in self.model_fields_set and self.full_name is None:
+            raise ValueError("full_name cannot be null.")
+        if "status" in self.model_fields_set and self.status is None:
+            raise ValueError("status cannot be null.")
         return self
 
 
