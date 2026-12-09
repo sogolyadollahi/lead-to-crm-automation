@@ -26,9 +26,12 @@ class Settings(BaseSettings):
     @model_validator(mode="after")
     def validate_security_settings(self):
         if self.APP_ENV.lower() == "production":
-            if len(self.SECRET_KEY) < 32 or self.SECRET_KEY.startswith("development-"):
+            if (
+                len(self.SECRET_KEY) < 32
+                or self.SECRET_KEY.startswith(("development-", "replace-with-"))
+            ):
                 raise ValueError(
-                    "Production requires a strong SECRET_KEY of at least 32 characters."
+                    "Production requires a generated SECRET_KEY of at least 32 characters."
                 )
         if self.ACCESS_TOKEN_EXPIRE_MINUTES < 1:
             raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be positive.")
